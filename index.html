@@ -1,0 +1,786 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Oak Park Traffic Stops — 2025 Dashboard</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<style>
+  :root {
+    --blue: #1a73e8;
+    --red: #d32f2f;
+    --orange: #ff6f00;
+    --purple: #534AB7;
+    --teal: #1D9E75;
+    --amber: #BA7517;
+    --coral: #D85A30;
+    --bg: #f8f9fa;
+    --card: #ffffff;
+    --border: rgba(0,0,0,0.1);
+    --text: #1a1a1a;
+    --text2: #5f6368;
+    --text3: #9aa0a6;
+    --radius: 10px;
+    --shadow: 0 1px 4px rgba(0,0,0,0.08);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: var(--bg); color: var(--text); font-size: 14px; line-height: 1.5; }
+
+  header { background: #1a1a2e; color: #fff; padding: 1.25rem 1.5rem; display: flex; align-items: center; gap: 1rem; }
+  header .badge { background: #d32f2f; color: #fff; font-size: 11px; font-weight: 600; padding: 3px 8px; border-radius: 4px; text-transform: uppercase; letter-spacing: .05em; }
+  header h1 { font-size: 18px; font-weight: 600; }
+  header p { font-size: 12px; color: rgba(255,255,255,.6); margin-top: 2px; }
+
+  .main { max-width: 1100px; margin: 0 auto; padding: 1.25rem 1rem 2rem; }
+
+  .metric-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 1.25rem; }
+  .metric { background: var(--card); border-radius: var(--radius); padding: .875rem 1rem; box-shadow: var(--shadow); border: 1px solid var(--border); }
+  .metric-label { font-size: 11px; color: var(--text2); text-transform: uppercase; letter-spacing: .05em; margin-bottom: 4px; }
+  .metric-val { font-size: 24px; font-weight: 600; color: var(--text); }
+  .metric-sub { font-size: 11px; color: var(--text3); margin-top: 2px; }
+
+  .filters-bar { background: var(--card); border-radius: var(--radius); padding: .75rem 1rem; display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 1.25rem; box-shadow: var(--shadow); border: 1px solid var(--border); }
+  .filters-bar label { font-size: 12px; color: var(--text2); font-weight: 500; }
+  .filters-bar select { font-size: 13px; padding: 5px 10px; border-radius: 6px; border: 1px solid #ddd; background: #fff; color: var(--text); cursor: pointer; }
+  .filters-bar select:focus { outline: 2px solid var(--blue); outline-offset: 1px; }
+  .reset-btn { margin-left: auto; font-size: 12px; padding: 5px 12px; border-radius: 6px; border: 1px solid #ddd; background: #fff; color: var(--text2); cursor: pointer; }
+  .reset-btn:hover { background: #f1f3f4; }
+
+  .chart-row { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-bottom: 1.25rem; }
+  .chart-box { background: var(--card); border-radius: var(--radius); padding: 1rem; box-shadow: var(--shadow); border: 1px solid var(--border); }
+  .section-label { font-size: 11px; font-weight: 600; color: var(--text2); text-transform: uppercase; letter-spacing: .06em; margin-bottom: .625rem; }
+
+  .chart-legend { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 8px; }
+  .chart-legend span { font-size: 11px; color: var(--text2); display: flex; align-items: center; gap: 4px; }
+  .chart-legend .swatch { width: 10px; height: 10px; border-radius: 2px; flex-shrink: 0; }
+
+  #map { width: 100%; height: 460px; border-radius: var(--radius); border: 1px solid var(--border); margin-bottom: 1.25rem; box-shadow: var(--shadow); }
+
+  .map-note { font-size: 12px; color: var(--text2); margin-bottom: .5rem; }
+  .map-legend { display: flex; gap: 16px; flex-wrap: wrap; margin-bottom: .75rem; }
+  .map-legend span { font-size: 12px; color: var(--text2); display: flex; align-items: center; gap: 5px; }
+  .ml-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+  .ml-ring { width: 14px; height: 14px; border-radius: 50%; border: 2px solid rgba(211,47,47,.5); background: rgba(211,47,47,.1); flex-shrink: 0; }
+  .ml-sq { width: 10px; height: 10px; border-radius: 2px; flex-shrink: 0; background: var(--orange); }
+
+  .tbl-card { background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow); border: 1px solid var(--border); overflow: hidden; }
+  .tbl-head { display: grid; grid-template-columns: 110px 62px 52px 1fr; padding: 8px 12px; background: #f1f3f4; font-size: 11px; font-weight: 600; color: var(--text2); text-transform: uppercase; letter-spacing: .04em; border-bottom: 1px solid var(--border); }
+  .tbl-body { max-height: 320px; overflow-y: auto; }
+  .tbl-row { display: grid; grid-template-columns: 110px 62px 52px 1fr; padding: 7px 12px; font-size: 12px; border-bottom: 1px solid rgba(0,0,0,.04); transition: background .1s; }
+  .tbl-row:hover { background: #f8f9fa; }
+  .tbl-row:last-child { border-bottom: none; }
+  .loc-cell { display: flex; align-items: center; gap: 5px; overflow: hidden; }
+  .loc-text { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .near-badge { font-size: 10px; padding: 1px 6px; border-radius: 3px; background: #e8f0fe; color: #1967d2; font-weight: 600; white-space: nowrap; flex-shrink: 0; }
+  .tbl-footer { padding: 8px 12px; font-size: 11px; color: var(--text3); border-top: 1px solid var(--border); background: #fafafa; }
+
+  footer { text-align: center; font-size: 11px; color: var(--text3); padding: 1.5rem 1rem; margin-top: 1rem; border-top: 1px solid var(--border); }
+
+  @media(max-width: 640px) {
+    .metric-grid { grid-template-columns: 1fr 1fr; }
+    .chart-row { grid-template-columns: 1fr; }
+    .tbl-head, .tbl-row { grid-template-columns: 90px 54px 44px 1fr; font-size: 11px; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:3px">
+      <h1>Oak Park Traffic Stops</h1>
+      <span class="badge">FOIA Data</span>
+    </div>
+    <p>OPPD stop records Jan–Dec 2025 &nbsp;·&nbsp; Proximity analysis to District 97 schools</p>
+  </div>
+</header>
+
+<div class="main">
+
+  <div class="metric-grid" id="metrics"></div>
+
+  <div class="filters-bar">
+    <label>Filter:</label>
+    <select id="fMonth" onchange="applyFilters()"><option value="">All months</option></select>
+    <select id="fDay" onchange="applyFilters()">
+      <option value="">All days</option>
+      <option>Sun</option><option>Mon</option><option>Tue</option>
+      <option>Wed</option><option>Thu</option><option>Fri</option><option>Sat</option>
+    </select>
+    <select id="fTime" onchange="applyFilters()">
+      <option value="">All times</option>
+      <option value="0">Night (12–5am)</option>
+      <option value="6">Morning (6–11am)</option>
+      <option value="12">Afternoon (12–5pm)</option>
+      <option value="18">Evening (6–11pm)</option>
+    </select>
+    <select id="fNear" onchange="applyFilters()">
+      <option value="">All locations</option>
+      <option value="1">Near school only (&lt;0.3 mi)</option>
+    </select>
+    <button class="reset-btn" onclick="resetFilters()">Reset</button>
+  </div>
+
+  <div class="chart-row">
+    <div class="chart-box">
+      <div class="section-label">Stops by day of week</div>
+      <div style="position:relative;height:190px">
+        <canvas id="dayChart" role="img" aria-label="Bar chart showing traffic stops by day of week"></canvas>
+      </div>
+      <div class="chart-legend">
+        <span><span class="swatch" style="background:#378ADD"></span>Weekday</span>
+        <span><span class="swatch" style="background:#B5D4F4"></span>Weekend</span>
+      </div>
+    </div>
+    <div class="chart-box">
+      <div class="section-label">Stops by hour of day</div>
+      <div style="position:relative;height:190px">
+        <canvas id="hourChart" role="img" aria-label="Bar chart showing traffic stops by hour of day"></canvas>
+      </div>
+      <div class="chart-legend">
+        <span><span class="swatch" style="background:#534AB7"></span>Night</span>
+        <span><span class="swatch" style="background:#1D9E75"></span>Morning</span>
+        <span><span class="swatch" style="background:#BA7517"></span>Afternoon</span>
+        <span><span class="swatch" style="background:#D85A30"></span>Evening</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="section-label">Stop locations &amp; school proximity heat map</div>
+  <p class="map-note">Red circles mark a 0.3-mile school zone around each District 97 campus. Click any marker for details.</p>
+  <div class="map-legend">
+    <span><span class="ml-dot" style="background:#1a73e8;opacity:.8"></span>Traffic stop</span>
+    <span><span class="ml-dot" style="background:#d32f2f;opacity:.9"></span>Stop near school</span>
+    <span><span class="ml-ring"></span>School zone (0.3 mi)</span>
+    <span><span class="ml-sq"></span>School location</span>
+  </div>
+  <div id="map"></div>
+
+  <div class="section-label">Stop log</div>
+  <div class="tbl-card">
+    <div class="tbl-head"><span>Date</span><span>Time</span><span>Day</span><span>Location</span></div>
+    <div class="tbl-body" id="tblBody"></div>
+    <div class="tbl-footer" id="tblCount"></div>
+  </div>
+
+</div>
+
+<footer>
+  Data source: Oak Park Police Department FOIA records &nbsp;·&nbsp;
+  School locations: Oak Park Elementary School District 97 &nbsp;·&nbsp;
+  Built with Leaflet.js &amp; Chart.js
+</footer>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<script>
+const SCHOOLS=[
+  {n:"Brooks Middle School",         lat:41.882112, lng:-87.79759},
+  {n:"Julian Middle School",          lat:41.881272, lng:-87.783404},
+  {n:"Beye Elementary School",        lat:41.891314, lng:-87.782910},
+  {n:"Hatch Elementary School",       lat:41.905299, lng:-87.782944},
+  {n:"Holmes Elementary School",      lat:41.895083, lng:-87.797265},
+  {n:"Irving Elementary School",      lat:41.868142, lng:-87.783156},
+  {n:"Lincoln Elementary School",     lat:41.868008, lng:-87.795686},
+  {n:"Longfellow Elementary School",  lat:41.875828, lng:-87.782563},
+  {n:"Mann Elementary School",        lat:41.903189, lng:-87.798388},
+  {n:"Whittier Elementary School",    lat:41.899000, lng:-87.782248}
+];
+
+const DAYS=["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
+const MONTHS=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+
+function haverDist(la1,ln1,la2,ln2){
+  const R=3958.8,d1=(la2-la1)*Math.PI/180,d2=(ln2-ln1)*Math.PI/180;
+  const a=Math.sin(d1/2)**2+Math.cos(la1*Math.PI/180)*Math.cos(la2*Math.PI/180)*Math.sin(d2/2)**2;
+  return R*2*Math.atan2(Math.sqrt(a),Math.sqrt(1-a));
+}
+
+const LL={
+  "N NARRAGANSETT AVE/W WABANSIA AVE":[41.909,-87.813],
+  "MADISON ST/S LOMBARD AVE":[41.886,-87.794],
+  "DIVISION ST/N CUYLER AVE":[41.903,-87.782],
+  "DIVISION ST/N KENILWORTH AVE":[41.903,-87.797],
+  "NORTH AVE/N NARRAGANSETT AVE":[41.909,-87.813],
+  "N HARLEM AVE/AUGUSTA ST":[41.884,-87.802],
+  "DIVISION ST/MAPLETON AVE":[41.903,-87.808],
+  "CLARENCE AVE/JACKSON BLVD":[41.875,-87.782],
+  "MADISON ST/WISCONSIN AVE":[41.888,-87.793],
+  "S RIDGELAND AVE/PLEASANT ST":[41.885,-87.783],
+  "LAKE ST/N CUYLER AVE":[41.887,-87.782],
+  "HARRISON ST/WISCONSIN AVE":[41.870,-87.793],
+  "HARVARD ST/S AUSTIN BLVD":[41.862,-87.774],
+  "310 CHICAGO AVE":[41.896,-87.792],
+  "W DIVISION ST/N MASON AVE":[41.903,-87.800],
+  "WISCONSIN AVE/MADISON ST":[41.888,-87.793],
+  "NORTH AVE/FAIR OAKS AVE":[41.908,-87.801],
+  "MADISON ST/S OAK PARK AVE":[41.887,-87.789],
+  "LAKE ST/N MAPLE AVE":[41.887,-87.788],
+  "ONTARIO ST/HARLEM CT":[41.890,-87.801],
+  "11 N HARLEM AVE":[41.885,-87.802],
+  "CHICAGO AVE/N RIDGELAND AVE":[41.896,-87.783],
+  "LAKE ST/N LOMBARD AVE":[41.887,-87.794],
+  "AUGUSTA ST/N EAST AVE":[41.883,-87.778],
+  "MADISON ST/S EAST AVE":[41.886,-87.778],
+  "HOME AVE/MADISON ST":[41.886,-87.799],
+  "LAKE ST/N RIDGELAND AVE":[41.887,-87.783],
+  "N RIDGELAND AVE/NORTH BLVD":[41.907,-87.783],
+  "NORTH AVE/WOODBINE AVE":[41.908,-87.797],
+  "N RIDGELAND AVE/DIVISION ST":[41.903,-87.783],
+  "N RIDGELAND AVE/ONTARIO ST":[41.890,-87.783],
+  "ROOSEVELT RD/S TAYLOR AVE":[41.866,-87.783],
+  "MADISON ST/N AUSTIN BLVD":[41.886,-87.774],
+  "ADAMS ST/WISCONSIN AVE":[41.886,-87.793],
+  "SUPERIOR ST/N KENILWORTH AVE":[41.885,-87.797],
+  "1210 WOODBINE AVE":[41.908,-87.797],
+  "1125 ONTARIO ST":[41.890,-87.814],
+  "LE MOYNE PKWY/N RIDGELAND AVE":[41.905,-87.783],
+  "ERIE CT/N AUSTIN BLVD":[41.888,-87.774],
+  "N AUSTIN BLVD/THOMAS ST":[41.886,-87.774],
+  "346 N AUSTIN BLVD":[41.886,-87.774],
+  "GARFIELD ST/S OAK PARK AVE":[41.871,-87.789],
+  "S AUSTIN BLVD/WASHINGTON BLVD":[41.877,-87.774],
+  "100 N MASON AVE":[41.886,-87.800],
+  "CHICAGO AVE/N HARLEM AVE":[41.895,-87.802],
+  "S AUSTIN BLVD/HARRISON ST":[41.870,-87.774],
+  "N AUSTIN BLVD/WASHINGTON BLVD":[41.877,-87.774],
+  "S EAST AVE/WASHINGTON BLVD":[41.877,-87.778],
+  "OAK PARK AVE/14TH ST":[41.870,-87.789],
+  "MADISON ST/HIGHLAND AVE":[41.887,-87.782],
+  "W CHICAGO AVE/N MAYFIELD AVE":[41.895,-87.810],
+  "WASHINGTON BLVD/WISCONSIN AVE":[41.877,-87.793],
+  "N OAK PARK AVE/GARFIELD ST":[41.871,-87.789],
+  "FILLMORE ST/S EAST AVE":[41.880,-87.778],
+  "S EUCLID AVE/MADISON ST":[41.887,-87.786],
+  "S RIDGELAND BLVD/JACKSON BLVD":[41.876,-87.783],
+  "N AUSTIN BLVD/MADISON ST":[41.886,-87.774],
+  "MADISON ST/S TAYLOR AVE":[41.887,-87.784],
+  "NORTH AVE/HARLEM AVE":[41.908,-87.802],
+  "S RIDGELAND AVE/MADISON ST":[41.886,-87.783],
+  "S RIDGELAND ST/S ADAMS ST":[41.873,-87.783],
+  "HARRISON ST/S RIDGELAND AVE":[41.870,-87.783],
+  "GARFIELD ST/S EAST AVE":[41.871,-87.778],
+  "LAKE ST/FOREST AVE":[41.887,-87.807],
+  "S HARLEM AVE/JACKSON BLVD":[41.875,-87.802],
+  "S OAK PARK AVE/HARRISON ST":[41.870,-87.789],
+  "N HARLEM AVE/MAPLETON AVE":[41.905,-87.802],
+  "400 S AUSTIN BLVD":[41.874,-87.774],
+  "S LOMBARD AVE/HARVARD ST":[41.860,-87.794],
+  "RANDOLPH ST/S EAST AVE":[41.882,-87.778],
+  "301 N HARLEM AVE":[41.885,-87.802],
+  "1200 OAK PARK AVE":[41.884,-87.789],
+  "SOUTH BLVD/S SCOVILLE AVE":[41.872,-87.785],
+  "FILLMORE ST/S GROVE AVE":[41.880,-87.795],
+  "EAST/MADISON":[41.887,-87.778],
+  "900 HOME AVE":[41.883,-87.799],
+  "WESTGATE ST/N MAPLE AVE":[41.884,-87.788],
+  "CLINTON AVE/WASHINGTON BLVD":[41.877,-87.790],
+  "S RIDGELAND AVE/WASHINGTON BLVD":[41.877,-87.783],
+  "AUGUSTA ST/N HARLEM AVE":[41.883,-87.802],
+  "SOUTH BLVD/S MASON AVE":[41.872,-87.800],
+  "JACKSON BLVD/S SCOVILLE AVE":[41.875,-87.785],
+  "GARFIELD ST/S HARVEY AVE":[41.871,-87.783],
+  "S EAST AVE/JACKSON BLVD":[41.875,-87.778],
+  "WASHINGTON BLVD/N AUSTIN BLVD":[41.877,-87.774],
+  "N RIDGELAND AVE/OHIO ST":[41.892,-87.783],
+  "MADISON ST/S DIVISION ST":[41.887,-87.783],
+  "N RIDGELAND AVE/MADISON ST":[41.886,-87.783],
+  "WASHINGTON BLVD/WILSON ST":[41.877,-87.793],
+  "PLEASANT ST/S EAST AVE":[41.885,-87.778],
+  "S RIDGELAND AVE/RANDOLPH ST":[41.882,-87.783],
+  "LAKE ST/N KENILWORTH AVE":[41.887,-87.797],
+  "GARFIELD ST/GREENFIELD ST":[41.872,-87.797],
+  "N HARLEM AVE/N HARVEY AVE":[41.902,-87.802],
+  "CHICAGO AVE/N EUCLID AVE":[41.895,-87.786],
+  "S RIDGELAND BLVD/S RIDGELAND AVE":[41.882,-87.783],
+  "N HARLEM AVE/WESTGATE ST":[41.885,-87.802],
+  "MAPLETON AVE/THOMAS ST":[41.893,-87.808],
+  "GREENFIELD ST/N AUSTIN BLVD":[41.882,-87.774],
+  "N OAK PARK AVE/HARLEM AVE":[41.895,-87.789],
+  "RIDGELAND BLVD/WASHINGTON BLVD":[41.882,-87.783],
+  "MADISON ST/N KENILWORTH AVE":[41.886,-87.797],
+  "CHICAGO AVE/N KENILWORTH AVE":[41.895,-87.797],
+  "GARFIELD ST/GREENFIELD AVE":[41.872,-87.797],
+  "GARFIELD AVE/JACKSON BLVD":[41.875,-87.789],
+  "ROOSEVELT RD/LYMAN AVE":[41.866,-87.800],
+  "S OAK PARK AVE/WASHINGTON BLVD":[41.877,-87.789],
+  "N AUSTIN BLVD/DIVISION ST":[41.903,-87.774],
+  "JACKSON BLVD/GUNDERSON AVE":[41.875,-87.789],
+  "AUGUSTA ST/N HARVEY AVE":[41.883,-87.784],
+  "S KENILWORTH AVE/FILLMORE ST":[41.880,-87.797],
+  "CHICAGO AVE/N ELMWOOD AVE":[41.895,-87.788],
+  "FILLMORE/EUCLID":[41.880,-87.786],
+  "NORTH AVE/COLUMBIAN AVE":[41.908,-87.790],
+  "S OAK PARK AVE/GARFIELD ST":[41.871,-87.789],
+  "AUGUSTA ST/N CUYLER AVE":[41.883,-87.782],
+  "S OAK PARK AVE/HARVARD ST":[41.860,-87.789],
+  "CHICAGO AVE/N AUSTIN BLVD":[41.895,-87.774],
+  "N RIDGELAND AVE/HARLEM AVE":[41.907,-87.783],
+  "THOMAS ST/N HARLEM AVE":[41.893,-87.802],
+  "WASHINGTON BLVD/NORTH BLVD":[41.907,-87.793],
+  "DIVISION ST/N HARLEM AVE":[41.903,-87.802],
+  "GARFIELD ST/S RIDGELAND AVE":[41.871,-87.783],
+  "JACKSON BLVD/S AUSTIN BLVD":[41.875,-87.774],
+  "S RIDGELAND AVE/CHICAGO AVE":[41.896,-87.783],
+  "FILLMORE ST/S EUCLID AVE":[41.880,-87.786],
+  "ROOSEVELT RD/RIDGELAND AVE":[41.866,-87.783],
+  "W MADISON ST/S MASON AVE":[41.886,-87.800],
+  "N HARLEM AVE/NORTH BLVD":[41.907,-87.802],
+  "AUGUSTA ST/N TAYLOR AVE":[41.883,-87.784],
+  "WASHINGTON BLVD/THOMAS ST":[41.877,-87.793],
+  "N WASHINGTON BLVD/N WALLER AVE":[41.877,-87.808],
+  "FILLMORE ST/N AUSTIN BLVD":[41.880,-87.774],
+  "FILLMORE/AUSTIN":[41.880,-87.774],
+  "N HUMPHREY AVE/GREENFIELD ST":[41.882,-87.810],
+  "S OAK PARK AVE/ROOSEVELT RD":[41.866,-87.789],
+  "CHICAGO AVE/N OAK PARK AVE":[41.895,-87.789],
+  "S OAK PARK AVE/RANDOLPH ST":[41.882,-87.789],
+  "RANDOLPH BLVD/MADISON ST":[41.882,-87.789],
+  "MADISON ST/S CUYLER AVE":[41.887,-87.782],
+  "N HARLEM AVE/ONTARIO ST":[41.890,-87.802],
+  "JACKSON BLVD/AUSTIN BLVD":[41.875,-87.774],
+  "N MARION ST/CHICAGO AVE":[41.892,-87.792],
+  "N NARRAGANSETT AVE/NORTH AVE":[41.909,-87.813],
+  "AUGUSTINE ST/RIDGELAND AVE":[41.872,-87.783],
+  "N HARLEM AVE/CHICAGO AVE":[41.895,-87.802],
+  "JACKSON BLVD/WASHINGTON BLVD":[41.875,-87.793],
+  "S RIDGELAND AVE/SOUTH BLVD":[41.872,-87.783],
+  "WASHINGTON BLVD/S CUYLER AVE":[41.877,-87.782],
+  "BELLEFORTE AVE/CHICAGO AVE":[41.895,-87.801],
+  "SOUTH BLVD/S CUYLER AVE":[41.872,-87.782],
+  "WESLEY AVE/RANDOLPH ST":[41.882,-87.789],
+  "N HARVEY AVE/GREENFIELD ST":[41.882,-87.784],
+  "CHICAGO AVE/N CUYLER AVE":[41.895,-87.782],
+  "RIDGELAND AVE/GARFIELD ST":[41.871,-87.783],
+  "N LOMBARD AVE/SUPERIOR ST":[41.886,-87.794],
+  "RIDGELAND AVE/HARLEM AVE":[41.895,-87.783],
+  "HARLEM AVE/JACKSON BLVD":[41.875,-87.802],
+  "LAKE ST/N OAK PARK AVE":[41.887,-87.789],
+  "S HARVEY AVE/WASHINGTON BLVD":[41.877,-87.784],
+  "JACKSON BLVD/S RIDGELAND AVE":[41.875,-87.783],
+  "HARLEM AVE/MADISON ST":[41.886,-87.802],
+  "RIDGELAND AVE/CHICAGO AVE":[41.896,-87.783],
+  "MADISON ST/N MASON AVE":[41.887,-87.800],
+  "BERKSHIRE ST/N CUYLER AVE":[41.883,-87.782],
+  "1029 SOUTH BLVD":[41.872,-87.790],
+  "S AUSTIN BLVD/JACKSON BLVD":[41.875,-87.774],
+  "CARPENTER AVE/JACKSON BLVD":[41.875,-87.776],
+  "N HARLEM AVE/N KENILWORTH AVE":[41.910,-87.797]
+};
+
+function getLL(loc){
+  const k=loc.toUpperCase().trim();
+  if(LL[k])return LL[k];
+  for(const key in LL){
+    const p=k.split("/")[0],kp=key.split("/")[0];
+    if(p&&kp&&(k.startsWith(kp)||key.startsWith(p)))return LL[key];
+  }
+  return null;
+}
+
+function timeSlot(h){
+  if(h<6)return"Night";
+  if(h<12)return"Morning";
+  if(h<18)return"Afternoon";
+  return"Evening";
+}
+
+const RAW=[
+  ["12/31/2025","21:39","N NARRAGANSETT AVE/W WABANSIA AVE"],
+  ["12/31/2025","21:38","MADISON ST/S LOMBARD AVE"],
+  ["12/31/2025","21:15","DIVISION ST/N CUYLER AVE"],
+  ["12/31/2025","20:37","DIVISION ST/N KENILWORTH AVE"],
+  ["12/31/2025","19:43","NORTH AVE/N NARRAGANSETT AVE"],
+  ["12/31/2025","09:00","N HARLEM AVE/AUGUSTA ST"],
+  ["12/30/2025","23:35","DIVISION ST/MAPLETON AVE"],
+  ["12/30/2025","22:56","CLARENCE AVE/JACKSON BLVD"],
+  ["12/30/2025","07:42","MADISON ST/WISCONSIN AVE"],
+  ["12/29/2025","22:12","MADISON ST/WISCONSIN AVE"],
+  ["12/29/2025","16:06","S RIDGELAND AVE/PLEASANT ST"],
+  ["12/27/2025","23:01","LAKE ST/N CUYLER AVE"],
+  ["12/27/2025","22:25","HARRISON ST/WISCONSIN AVE"],
+  ["12/27/2025","01:34","HARVARD ST/S AUSTIN BLVD"],
+  ["12/27/2025","01:08","310 CHICAGO AVE"],
+  ["12/27/2025","00:26","W DIVISION ST/N MASON AVE"],
+  ["12/26/2025","22:50","WISCONSIN AVE/MADISON ST"],
+  ["12/26/2025","21:56","NORTH AVE/FAIR OAKS AVE"],
+  ["12/26/2025","20:36","MADISON ST/S OAK PARK AVE"],
+  ["12/26/2025","20:01","LAKE ST/N MAPLE AVE"],
+  ["12/26/2025","19:59","LAKE ST/N CUYLER AVE"],
+  ["12/26/2025","19:50","ONTARIO ST/HARLEM CT"],
+  ["12/26/2025","19:17","LAKE ST/N MAPLE AVE"],
+  ["12/26/2025","18:50","11 N HARLEM AVE"],
+  ["12/26/2025","11:26","CHICAGO AVE/N RIDGELAND AVE"],
+  ["12/26/2025","11:17","NORTH AVE/N NARRAGANSETT AVE"],
+  ["12/25/2025","19:03","LAKE ST/N LOMBARD AVE"],
+  ["12/25/2025","11:17","AUGUSTA ST/N EAST AVE"],
+  ["12/25/2025","11:14","MADISON ST/S EAST AVE"],
+  ["12/25/2025","00:21","HOME AVE/MADISON ST"],
+  ["12/24/2025","22:24","LAKE ST/N RIDGELAND AVE"],
+  ["12/24/2025","15:23","N RIDGELAND AVE/NORTH BLVD"],
+  ["12/24/2025","01:12","NORTH AVE/WOODBINE AVE"],
+  ["12/24/2025","00:16","N RIDGELAND AVE/DIVISION ST"],
+  ["12/23/2025","23:06","N RIDGELAND AVE/ONTARIO ST"],
+  ["12/23/2025","22:24","ROOSEVELT RD/S TAYLOR AVE"],
+  ["12/23/2025","21:57","MADISON ST/N AUSTIN BLVD"],
+  ["12/23/2025","16:34","SUPERIOR ST/N KENILWORTH AVE"],
+  ["12/23/2025","10:49","1210 WOODBINE AVE"],
+  ["12/22/2025","23:47","LE MOYNE PKWY/N RIDGELAND AVE"],
+  ["12/22/2025","21:39","ERIE CT/N AUSTIN BLVD"],
+  ["12/22/2025","20:58","N AUSTIN BLVD/THOMAS ST"],
+  ["12/22/2025","20:00","346 N AUSTIN BLVD"],
+  ["12/22/2025","19:18","GARFIELD ST/S OAK PARK AVE"],
+  ["12/22/2025","08:45","GARFIELD ST/S OAK PARK AVE"],
+  ["12/21/2025","22:29","NORTH AVE/FAIR OAKS AVE"],
+  ["12/21/2025","21:48","S AUSTIN BLVD/WASHINGTON BLVD"],
+  ["12/21/2025","21:35","100 N MASON AVE"],
+  ["12/21/2025","20:53","CHICAGO AVE/N HARLEM AVE"],
+  ["12/21/2025","20:34","S AUSTIN BLVD/HARRISON ST"],
+  ["12/21/2025","11:32","LAKE ST/N MAPLE AVE"],
+  ["12/21/2025","11:16","N AUSTIN BLVD/WASHINGTON BLVD"],
+  ["12/21/2025","12:42","S EAST AVE/WASHINGTON BLVD"],
+  ["12/21/2025","21:59","OAK PARK AVE/14TH ST"],
+  ["12/21/2025","11:33","MADISON ST/HIGHLAND AVE"],
+  ["12/21/2025","23:18","W CHICAGO AVE/N MAYFIELD AVE"],
+  ["12/21/2025","21:50","WASHINGTON BLVD/WISCONSIN AVE"],
+  ["12/21/2025","09:01","N OAK PARK AVE/GARFIELD ST"],
+  ["12/21/2025","09:38","FILLMORE ST/S EAST AVE"],
+  ["12/21/2025","20:15","S EUCLID AVE/MADISON ST"],
+  ["12/21/2025","23:57","W DIVISION ST/N MASON AVE"],
+  ["12/21/2025","09:38","S RIDGELAND AVE/CHICAGO AVE"],
+  ["12/21/2025","23:27","S AUSTIN BLVD/HARRISON ST"],
+  ["12/14/2025","00:48","MADISON ST/S TAYLOR AVE"],
+  ["12/13/2025","14:36","N RIDGELAND AVE/HARLEM AVE"],
+  ["12/13/2025","09:19","MADISON ST/S TAYLOR AVE"],
+  ["12/12/2025","23:04","HARRISON ST/S RIDGELAND AVE"],
+  ["12/12/2025","00:09","GARFIELD ST/S EAST AVE"],
+  ["12/12/2025","22:19","LAKE ST/FOREST AVE"],
+  ["12/12/2025","21:28","S HARLEM AVE/JACKSON BLVD"],
+  ["12/12/2025","21:11","S OAK PARK AVE/HARRISON ST"],
+  ["12/12/2025","20:29","LAKE ST/N MAPLE AVE"],
+  ["12/11/2025","22:38","N AUSTIN BLVD/MADISON ST"],
+  ["12/11/2025","22:19","400 S AUSTIN BLVD"],
+  ["12/11/2025","19:49","S LOMBARD AVE/HARVARD ST"],
+  ["12/11/2025","13:10","RANDOLPH ST/S EAST AVE"],
+  ["12/11/2025","12:23","301 N HARLEM AVE"],
+  ["12/11/2025","00:46","1200 OAK PARK AVE"],
+  ["12/10/2025","16:10","SOUTH BLVD/S SCOVILLE AVE"],
+  ["12/10/2025","15:50","FILLMORE ST/S GROVE AVE"],
+  ["12/10/2025","12:42","900 HOME AVE"],
+  ["12/10/2025","11:23","W DIVISION ST/N MASON AVE"],
+  ["12/10/2025","08:35","WESTGATE ST/N MAPLE AVE"],
+  ["12/10/2025","07:35","S EUCLID AVE/MADISON ST"],
+  ["12/10/2025","03:49","CLINTON AVE/WASHINGTON BLVD"],
+  ["12/10/2025","02:52","S RIDGELAND AVE/WASHINGTON BLVD"],
+  ["12/10/2025","00:58","AUGUSTA ST/N HARLEM AVE"],
+  ["12/09/2025","23:46","SOUTH BLVD/S MASON AVE"],
+  ["12/09/2025","20:18","JACKSON BLVD/S SCOVILLE AVE"],
+  ["12/09/2025","15:03","GARFIELD ST/S HARVEY AVE"],
+  ["12/09/2025","07:18","S EAST AVE/JACKSON BLVD"],
+  ["12/09/2025","00:45","S EAST AVE/JACKSON BLVD"],
+  ["12/08/2025","23:49","WASHINGTON BLVD/N AUSTIN BLVD"],
+  ["12/08/2025","13:51","MADISON ST/S OAK PARK AVE"],
+  ["12/07/2025","21:00","N RIDGELAND AVE/OHIO ST"],
+  ["12/07/2025","20:49","MADISON ST/S DIVISION ST"],
+  ["12/07/2025","11:50","N RIDGELAND AVE/MADISON ST"],
+  ["12/07/2025","10:14","WASHINGTON BLVD/WILSON ST"],
+  ["12/07/2025","10:02","PLEASANT ST/S EAST AVE"],
+  ["12/07/2025","23:54","S RIDGELAND AVE/RANDOLPH ST"],
+  ["12/06/2025","22:47","LAKE ST/N KENILWORTH AVE"],
+  ["12/06/2025","22:05","WASHINGTON BLVD/N AUSTIN BLVD"],
+  ["12/06/2025","11:45","GARFIELD ST/GREENFIELD ST"],
+  ["12/06/2025","10:58","N HARLEM AVE/N HARVEY AVE"],
+  ["12/06/2025","09:19","CHICAGO AVE/N EUCLID AVE"],
+  ["12/06/2025","21:16","MADISON ST/S TAYLOR AVE"],
+  ["11/29/2025","22:27","MADISON ST/N AUSTIN BLVD"],
+  ["11/28/2025","20:56","N HARLEM AVE/WESTGATE ST"],
+  ["11/28/2025","22:48","W DIVISION ST/N MASON AVE"],
+  ["11/28/2025","22:18","N HARLEM AVE/AUGUSTA ST"],
+  ["11/23/2025","21:50","GREENFIELD ST/N AUSTIN BLVD"],
+  ["11/23/2025","21:28","S HARLEM AVE/JACKSON BLVD"],
+  ["11/23/2025","15:10","HARRISON ST/S RIDGELAND AVE"],
+  ["11/22/2025","22:57","N OAK PARK AVE/HARLEM AVE"],
+  ["11/22/2025","21:56","S OAK PARK AVE/HARRISON ST"],
+  ["11/22/2025","09:12","MADISON ST/S OAK PARK AVE"],
+  ["11/21/2025","21:50","W CHICAGO AVE/N MAYFIELD AVE"],
+  ["11/21/2025","10:11","LAKE ST/N CUYLER AVE"],
+  ["11/21/2025","21:38","S HARLEM AVE/JACKSON BLVD"],
+  ["11/20/2025","20:48","MADISON ST/S OAK PARK AVE"],
+  ["11/20/2025","10:16","S RIDGELAND AVE/WASHINGTON BLVD"],
+  ["11/19/2025","22:52","1029 SOUTH BLVD"],
+  ["11/19/2025","14:44","BERKSHIRE ST/N CUYLER AVE"],
+  ["11/19/2025","09:00","S AUSTIN BLVD/JACKSON BLVD"],
+  ["11/19/2025","20:11","CHICAGO AVE/N KENILWORTH AVE"],
+  ["11/19/2025","19:47","N RIDGELAND AVE/DIVISION ST"],
+  ["11/18/2025","23:12","HARRISON ST/S RIDGELAND AVE"],
+  ["11/18/2025","08:44","MADISON ST/N MASON AVE"],
+  ["11/17/2025","23:37","N HARLEM AVE/WESTGATE ST"],
+  ["11/17/2025","15:15","CARPENTER AVE/JACKSON BLVD"],
+  ["11/16/2025","11:03","LAKE ST/N KENILWORTH AVE"],
+  ["11/16/2025","18:20","S RIDGELAND AVE/CHICAGO AVE"],
+  ["11/15/2025","15:59","N HARLEM AVE/N KENILWORTH AVE"],
+  ["11/15/2025","11:36","S OAK PARK AVE/GARFIELD ST"],
+  ["11/14/2025","22:29","MADISON ST/S OAK PARK AVE"],
+  ["11/14/2025","22:24","WASHINGTON BLVD/N AUSTIN BLVD"],
+  ["11/13/2025","12:07","N OAK PARK AVE/HARLEM AVE"],
+  ["11/12/2025","22:05","N OAK PARK AVE/HARLEM AVE"],
+  ["11/12/2025","21:43","N HARLEM AVE/MAPLETON AVE"],
+  ["11/12/2025","21:26","LAKE ST/N CUYLER AVE"],
+  ["11/12/2025","20:45","S RIDGELAND BLVD/S RIDGELAND AVE"],
+  ["11/11/2025","23:21","N HARLEM AVE/MAPLETON AVE"],
+  ["11/11/2025","22:47","S OAK PARK AVE/HARLEM AVE"],
+  ["11/10/2025","23:53","WASHINGTON BLVD/NORTH BLVD"],
+  ["11/10/2025","23:28","N HARLEM AVE/MAPLETON AVE"],
+  ["11/10/2025","10:36","RIDGELAND BLVD/WASHINGTON BLVD"],
+  ["11/09/2025","17:04","CHICAGO AVE/N KENILWORTH AVE"],
+  ["11/09/2025","16:47","CHICAGO AVE/N HARLEM AVE"],
+  ["11/09/2025","09:34","GARFIELD ST/GREENFIELD AVE"],
+  ["11/07/2025","23:03","ROOSEVELT RD/LYMAN AVE"],
+  ["11/07/2025","18:47","S OAK PARK AVE/WASHINGTON BLVD"],
+  ["11/07/2025","11:47","N AUSTIN BLVD/DIVISION ST"],
+  ["11/07/2025","11:23","JACKSON BLVD/GUNDERSON AVE"],
+  ["11/07/2025","07:39","AUGUSTA ST/N HARVEY AVE"],
+  ["11/07/2025","07:44","S KENILWORTH AVE/FILLMORE ST"],
+  ["11/07/2025","02:00","CHICAGO AVE/N ELMWOOD AVE"],
+  ["11/06/2025","11:16","FILLMORE/EUCLID"],
+  ["11/06/2025","00:22","S OAK PARK AVE/GARFIELD ST"],
+  ["11/05/2025","09:25","NORTH AVE/COLUMBIAN AVE"],
+  ["11/05/2025","08:38","N OAK PARK AVE/HARLEM AVE"],
+  ["10/29/2025","10:46","AUGUSTA ST/N CUYLER AVE"],
+  ["10/29/2025","08:53","S OAK PARK AVE/HARVARD ST"],
+  ["10/28/2025","08:46","CHICAGO AVE/N AUSTIN BLVD"],
+  ["10/28/2025","07:58","LAKE ST/N RIDGELAND AVE"],
+  ["10/28/2025","21:28","S HARLEM AVE/JACKSON BLVD"],
+  ["10/28/2025","13:44","WASHINGTON BLVD/NORTH BLVD"],
+  ["10/27/2025","23:13","DIVISION ST/N HARLEM AVE"],
+  ["10/27/2025","22:18","N HARLEM AVE/MAPLETON AVE"],
+  ["10/27/2025","17:53","HARLEM AVE/MADISON ST"],
+  ["10/26/2025","22:40","MADISON ST/S OAK PARK AVE"],
+  ["10/26/2025","18:44","N HARLEM AVE/MAPLETON AVE"],
+  ["10/25/2025","23:12","N OAK PARK AVE/HARLEM AVE"],
+  ["10/25/2025","02:10","N OAK PARK AVE/HARLEM AVE"],
+  ["10/24/2025","21:40","S RIDGELAND AVE/CHICAGO AVE"],
+  ["10/23/2025","19:09","S OAK PARK AVE/WASHINGTON BLVD"],
+  ["10/23/2025","16:09","FILLMORE ST/S EUCLID AVE"],
+  ["10/23/2025","10:32","GARFIELD ST/S RIDGELAND AVE"],
+  ["10/22/2025","23:45","JACKSON BLVD/S AUSTIN BLVD"],
+  ["10/22/2025","22:30","WASHINGTON BLVD/N AUSTIN BLVD"],
+  ["10/21/2025","23:40","S OAK PARK AVE/WASHINGTON BLVD"],
+  ["10/21/2025","21:35","N HARLEM AVE/MAPLETON AVE"],
+  ["09/28/2025","21:05","ROOSEVELT RD/RIDGELAND AVE"],
+  ["09/28/2025","20:19","W MADISON ST/S MASON AVE"],
+  ["09/27/2025","19:02","AUGUSTA ST/N TAYLOR AVE"],
+  ["09/27/2025","09:30","WASHINGTON BLVD/THOMAS ST"],
+  ["09/26/2025","14:18","FILLMORE ST/N AUSTIN BLVD"],
+  ["09/25/2025","22:06","N HUMPHREY AVE/GREENFIELD ST"],
+  ["09/25/2025","10:13","LAKE ST/N CUYLER AVE"],
+  ["09/24/2025","21:31","S OAK PARK AVE/ROOSEVELT RD"],
+  ["09/24/2025","19:38","CHICAGO AVE/N OAK PARK AVE"],
+  ["09/23/2025","23:57","S OAK PARK AVE/RANDOLPH ST"],
+  ["09/23/2025","07:55","RANDOLPH BLVD/MADISON ST"],
+  ["09/22/2025","21:14","MADISON ST/S CUYLER AVE"],
+  ["09/22/2025","20:42","N HARLEM AVE/ONTARIO ST"],
+  ["09/22/2025","15:53","JACKSON BLVD/AUSTIN BLVD"],
+  ["09/21/2025","13:58","N MARION ST/CHICAGO AVE"],
+  ["09/21/2025","00:26","N NARRAGANSETT AVE/NORTH AVE"],
+  ["09/19/2025","23:57","CHICAGO AVE/N OAK PARK AVE"],
+  ["09/19/2025","22:29","N OAK PARK AVE/HARLEM AVE"],
+  ["09/19/2025","08:16","CHICAGO AVE/N OAK PARK AVE"],
+  ["09/18/2025","13:26","CHICAGO AVE/N OAK PARK AVE"],
+  ["09/17/2025","22:29","N OAK PARK AVE/HARLEM AVE"],
+  ["09/16/2025","16:46","JACKSON BLVD/WASHINGTON BLVD"],
+  ["09/15/2025","22:29","N OAK PARK AVE/HARLEM AVE"],
+  ["09/12/2025","08:48","S OAK PARK AVE/RANDOLPH ST"],
+  ["09/11/2025","15:15","S OAK PARK AVE/RANDOLPH ST"],
+  ["09/10/2025","20:49","W CHICAGO AVE/N MAYFIELD AVE"],
+  ["09/10/2025","20:00","CHICAGO AVE/N OAK PARK AVE"],
+  ["09/09/2025","22:29","N OAK PARK AVE/HARLEM AVE"],
+  ["09/09/2025","20:18","JACKSON BLVD/GUNDERSON AVE"],
+  ["09/08/2025","21:43","N HARLEM AVE/CHICAGO AVE"],
+  ["09/08/2025","12:51","N HARLEM AVE/CHICAGO AVE"],
+  ["09/07/2025","17:38","MADISON ST/S OAK PARK AVE"],
+  ["09/07/2025","07:53","N OAK PARK AVE/HARLEM AVE"],
+  ["09/06/2025","08:46","MADISON ST/S OAK PARK AVE"],
+  ["09/06/2025","22:47","MADISON ST/S OAK PARK AVE"],
+  ["08/29/2025","09:12","S RIDGELAND AVE/SOUTH BLVD"],
+  ["08/28/2025","08:03","WASHINGTON BLVD/S CUYLER AVE"],
+  ["08/28/2025","07:57","BELLEFORTE AVE/CHICAGO AVE"],
+  ["08/28/2025","07:55","SOUTH BLVD/S CUYLER AVE"],
+  ["08/28/2025","01:41","N HARVEY AVE/GREENFIELD ST"],
+  ["08/27/2025","21:41","N AUSTIN BLVD/DIVISION ST"],
+  ["08/27/2025","07:28","CHICAGO AVE/N OAK PARK AVE"],
+  ["08/27/2025","11:03","CHICAGO AVE/N CUYLER AVE"],
+  ["08/27/2025","11:03","RIDGELAND AVE/GARFIELD ST"],
+  ["08/26/2025","08:01","N LOMBARD AVE/SUPERIOR ST"],
+  ["08/26/2025","07:13","RIDGELAND AVE/HARLEM AVE"],
+  ["08/26/2025","23:54","HARLEM AVE/JACKSON BLVD"],
+  ["08/25/2025","15:29","LAKE ST/N OAK PARK AVE"],
+  ["08/24/2025","22:56","LAKE ST/N OAK PARK AVE"],
+  ["08/23/2025","22:27","MADISON ST/N AUSTIN BLVD"],
+  ["08/23/2025","22:13","N AUSTIN BLVD/DIVISION ST"],
+  ["08/23/2025","22:07","S HARVEY AVE/WASHINGTON BLVD"],
+  ["08/23/2025","04:52","CHICAGO AVE/N OAK PARK AVE"],
+  ["08/22/2025","22:47","LAKE ST/N OAK PARK AVE"],
+  ["08/22/2025","22:03","N OAK PARK AVE/HARLEM AVE"],
+  ["08/21/2025","22:45","LAKE ST/N OAK PARK AVE"],
+  ["08/21/2025","22:13","N HARLEM AVE/CHICAGO AVE"],
+  ["08/21/2025","01:28","WASHINGTON BLVD/N AUSTIN BLVD"],
+  ["08/20/2025","20:50","CHICAGO AVE/N OAK PARK AVE"],
+  ["08/20/2025","13:37","RIDGELAND AVE/CHICAGO AVE"],
+  ["08/19/2025","22:35","MADISON ST/N AUSTIN BLVD"],
+  ["08/18/2025","18:38","MADISON ST/N AUSTIN BLVD"],
+  ["08/18/2025","08:12","MADISON ST/N AUSTIN BLVD"],
+  ["08/15/2025","22:54","LAKE ST/N OAK PARK AVE"],
+  ["08/14/2025","19:36","JACKSON BLVD/S RIDGELAND AVE"],
+  ["08/13/2025","13:27","N AUSTIN BLVD/MADISON ST"],
+  ["08/12/2025","22:11","RIDGELAND AVE/HARLEM AVE"],
+  ["08/11/2025","23:18","N HARLEM AVE/CHICAGO AVE"],
+  ["08/10/2025","22:11","RIDGELAND AVE/HARLEM AVE"],
+  ["08/09/2025","13:27","N AUSTIN BLVD/MADISON ST"],
+  ["08/08/2025","17:44","MADISON ST/N AUSTIN BLVD"],
+  ["08/07/2025","14:28","LAKE ST/N OAK PARK AVE"],
+  ["08/06/2025","20:35","MADISON ST/N AUSTIN BLVD"],
+  ["08/06/2025","11:41","RIDGELAND AVE/HARLEM AVE"]
+];
+
+const allStops=RAW.map(([ds,ts,loc])=>{
+  const[m,d,y]=ds.split("/").map(Number);
+  const dt=new Date(y,m-1,d);
+  const h=parseInt(ts)||0;
+  const ll=getLL(loc);
+  const near=ll?SCHOOLS.some(s=>haverDist(ll[0],ll[1],s.lat,s.lng)<0.3):false;
+  return{date:ds,time:ts,day:DAYS[dt.getDay()],dayN:dt.getDay(),month:MONTHS[m-1],monthN:m,h,slot:timeSlot(h),loc,near,ll};
+});
+
+const uniqueMonths=[...new Map(allStops.map(s=>[s.monthN,s.month])).entries()]
+  .sort((a,b)=>a[0]-b[0]).map(e=>e[1]);
+const ms=document.getElementById('fMonth');
+uniqueMonths.forEach(m=>{const o=document.createElement('option');o.value=m;o.text=m;ms.appendChild(o);});
+
+let filtered=[...allStops];
+
+function applyFilters(){
+  const m=document.getElementById('fMonth').value;
+  const d=document.getElementById('fDay').value;
+  const t=document.getElementById('fTime').value;
+  const n=document.getElementById('fNear').value;
+  filtered=allStops.filter(s=>{
+    if(m&&s.month!==m)return false;
+    if(d&&s.day!==d)return false;
+    if(t!==""){const th=parseInt(t);if(s.h<th||s.h>=th+6)return false;}
+    if(n==="1"&&!s.near)return false;
+    return true;
+  });
+  renderMetrics();updateCharts();renderTable();updateMarkers();
+}
+
+function resetFilters(){
+  document.getElementById('fMonth').value="";
+  document.getElementById('fDay').value="";
+  document.getElementById('fTime').value="";
+  document.getElementById('fNear').value="";
+  applyFilters();
+}
+
+function renderMetrics(){
+  const nr=filtered.filter(s=>s.near).length;
+  const pct=filtered.length?Math.round(nr/filtered.length*100):0;
+  const sch=filtered.filter(s=>s.h>=7&&s.h<16&&s.near).length;
+  const topLoc=Object.entries(filtered.reduce((a,s)=>{a[s.loc]=(a[s.loc]||0)+1;return a},{}))
+    .sort((a,b)=>b[1]-a[1])[0];
+  document.getElementById('metrics').innerHTML=`
+    <div class="metric">
+      <div class="metric-label">Total stops</div>
+      <div class="metric-val">${filtered.length.toLocaleString()}</div>
+      <div class="metric-sub">OPPD traffic stops</div>
+    </div>
+    <div class="metric">
+      <div class="metric-label">Near a school</div>
+      <div class="metric-val" style="color:#d32f2f">${nr}</div>
+      <div class="metric-sub">Within 0.3 miles</div>
+    </div>
+    <div class="metric">
+      <div class="metric-label">% near school</div>
+      <div class="metric-val">${pct}%</div>
+      <div class="metric-sub">Of all filtered stops</div>
+    </div>
+    <div class="metric">
+      <div class="metric-label">School-hours stops</div>
+      <div class="metric-val">${sch}</div>
+      <div class="metric-sub">7am–4pm near school</div>
+    </div>`;
+}
+
+let dChart=null,hChart=null;
+function updateCharts(){
+  const dc=new Array(7).fill(0);
+  const hc=new Array(24).fill(0);
+  filtered.forEach(s=>{dc[s.dayN]++;hc[s.h]++;});
+  if(dChart)dChart.destroy();
+  dChart=new Chart(document.getElementById('dayChart'),{
+    type:'bar',
+    data:{labels:DAYS,datasets:[{data:dc,backgroundColor:dc.map((_,i)=>i===0||i===6?'#B5D4F4':'#378ADD'),borderWidth:0,borderRadius:3}]},
+    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{x:{grid:{display:false},ticks:{font:{size:11}}},y:{grid:{color:'rgba(0,0,0,.06)'},ticks:{font:{size:11}}}}}
+  });
+  if(hChart)hChart.destroy();
+  hChart=new Chart(document.getElementById('hourChart'),{
+    type:'bar',
+    data:{labels:Array.from({length:24},(_,i)=>i+'h'),datasets:[{data:hc,backgroundColor:hc.map((_,i)=>i<6?'#534AB7':i<12?'#1D9E75':i<18?'#BA7517':'#D85A30'),borderWidth:0,borderRadius:2}]},
+    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{x:{grid:{display:false},ticks:{font:{size:10},maxRotation:0,autoSkip:true,maxTicksLimit:12}},y:{grid:{color:'rgba(0,0,0,.06)'},ticks:{font:{size:11}}}}}
+  });
+}
+
+function renderTable(){
+  const rows=filtered.slice(0,300);
+  document.getElementById('tblBody').innerHTML=rows.map(s=>`
+    <div class="tbl-row">
+      <span>${s.date}</span>
+      <span>${s.time}</span>
+      <span>${s.day}</span>
+      <div class="loc-cell">
+        ${s.near?'<span class="near-badge">school</span>':''}
+        <span class="loc-text">${s.loc}</span>
+      </div>
+    </div>`).join('');
+  document.getElementById('tblCount').textContent=
+    `Showing ${Math.min(300,filtered.length).toLocaleString()} of ${filtered.length.toLocaleString()} stops`;
+}
+
+let leafMap=null, markerGroup=null;
+function initMap(){
+  leafMap=L.map('map').setView([41.885,-87.789],13);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{
+    attribution:'© <a href="https://openstreetmap.org">OpenStreetMap</a> contributors',maxZoom:19
+  }).addTo(leafMap);
+  SCHOOLS.forEach(s=>{
+    L.circle([s.lat,s.lng],{radius:483,color:'#d32f2f',weight:1.5,fillColor:'#d32f2f',fillOpacity:.07}).addTo(leafMap);
+    L.marker([s.lat,s.lng],{
+      icon:L.divIcon({className:'',html:'<div style="width:13px;height:13px;background:#ff6f00;border:2px solid #fff;border-radius:2px;box-shadow:0 1px 4px rgba(0,0,0,.4)"></div>',iconAnchor:[6,6]})
+    }).bindPopup(`<b>${s.n}</b><br><small>District 97 school</small>`).addTo(leafMap);
+  });
+  markerGroup=L.layerGroup().addTo(leafMap);
+  updateMarkers();
+}
+
+function updateMarkers(){
+  if(!leafMap)return;
+  markerGroup.clearLayers();
+  filtered.filter(s=>s.ll).forEach(s=>{
+    const col=s.near?'#d32f2f':'#1a73e8';
+    L.circleMarker([s.ll[0],s.ll[1]],{
+      radius:5,fillColor:col,color:col,weight:0.5,fillOpacity:.65,opacity:.9
+    }).bindPopup(
+      `<b>${s.date} &nbsp; ${s.time}</b><br>${s.day} &nbsp;·&nbsp; ${s.slot}<br><hr style="margin:4px 0"/>${s.loc}${s.near?'<br><span style="color:#d32f2f;font-size:11px;font-weight:600">⚠ Near school zone</span>':''}`
+    ).addTo(markerGroup);
+  });
+}
+
+renderMetrics();
+updateCharts();
+renderTable();
+window.addEventListener('load',()=>{
+  if(typeof L!=='undefined') initMap();
+});
+</script>
+</body>
+</html>
